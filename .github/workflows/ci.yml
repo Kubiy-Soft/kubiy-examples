@@ -1,0 +1,96 @@
+# Comprueba que cada ejemplo compile, pase sus pruebas y responda /health.
+# No despliega nada: el deploy está en el workflow de cada carpeta.
+name: Ejemplos
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-vite:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: static-vite } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: static-vite/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: test -f dist/index.html
+
+  static-html:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: test -f static-html/index.html
+
+  node:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        example: [node-express, node-typescript]
+    defaults: { run: { working-directory: '${{ matrix.example }}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: '${{ matrix.example }}/package-lock.json' }
+      - run: npm ci
+      - run: npm test
+      - name: Arranca y responde /health
+        run: |
+          npm run build --if-present
+          PORT=3000 npm start & sleep 3
+          curl -fsS localhost:3000/health
+
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { example: python-flask, req: requirements.txt, serve: 'gunicorn --bind 0.0.0.0:8000 app:app' }
+          - { example: python-fastapi, req: requirements-dev.txt, serve: 'uvicorn --host 0.0.0.0 --port 8000 main:app' }
+    defaults: { run: { working-directory: '${{ matrix.example }}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r ${{ matrix.req }} pytest gunicorn uvicorn
+      - run: pytest
+      - name: Arranca como en Kubiy y responde /health
+        run: |
+          ${{ matrix.serve }} & sleep 3
+          curl -fsS localhost:8000/health
+
+  go:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: go } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go/go.mod }
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -o kubiy-app .
+        env: { CGO_ENABLED: '0', GOOS: linux, GOARCH: amd64 }
+      - name: Arranca y responde /health
+        run: |
+          PORT=8080 ./kubiy-app & sleep 2
+          curl -fsS localhost:8080/health
+
+  dotnet:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: dotnet } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - run: dotnet publish MiApi.csproj -c Release -o publish
+      - name: Arranca la DLL publicada y responde /health
+        run: |
+          ASPNETCORE_URLS=http://127.0.0.1:5000 dotnet publish/MiApi.dll & sleep 5
+          curl -fsS localhost:5000/health

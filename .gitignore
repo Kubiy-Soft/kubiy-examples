@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+publish/
+bin/
+obj/
+__pycache__/
+.venv/
+.pytest_cache/
+.kubiy.json
+.kubiy.secrets.json
+.env
+.DS_Store
+go/kubiy-app

@@ -1,0 +1,35 @@
+# Copia esta carpeta como tu repositorio: este workflow despliega a Kubiy en cada push a main.
+# Preparación (una vez): ver ../README.md o https://docs.kubiy.com/cli/github-actions
+
+name: Deploy a Kubiy
+
+on:
+  push:
+    branches: [main]   # la rama que autorizaste al generar el API Key
+
+permissions:
+  id-token: write   # GitHub entrega el token de la ejecución que Kubiy valida
+  contents: read
+
+concurrency:
+  group: kubiy-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'        # la misma versión que elegiste en Kubiy
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+      - name: Deploy a Kubiy
+        env:
+          KUBIY_API_KEY:    ${{ secrets.KUBIY_API_KEY }}
+          KUBIY_APP_ID:     ${{ vars.KUBIY_APP_ID }}
+          KUBIY_SERVICE_ID: ${{ vars.KUBIY_SERVICE_ID }}
+        run: npx --yes kubiy deploy --wait

@@ -1,0 +1,4 @@
+test_*.py
+requirements-dev.txt
+.pytest_cache/
+.venv/
